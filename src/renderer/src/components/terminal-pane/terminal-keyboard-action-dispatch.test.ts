@@ -11,7 +11,7 @@ vi.mock('@/store', () => ({
   }
 }))
 
-import { dispatchTerminalShortcutAction } from './terminal-keyboard-action-dispatch'
+import { dispatchTerminalShortcutAction } from './input/keyboard/terminal-keyboard-action-dispatch'
 
 function dispatchContext(): Parameters<typeof dispatchTerminalShortcutAction>[3] {
   return {

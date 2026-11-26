@@ -1,5 +1,3 @@
-import { getDividerHitSize } from './pane-divider'
-
 export type SpatialFocusDirection = 'left' | 'right' | 'up' | 'down'
 
 export type SequentialFocusDirection = 'next' | 'previous'
@@ -19,10 +17,7 @@ export type SpatialPaneSource = {
   container: HTMLElement
 }
 
-// Why: leaf rects come from getBoundingClientRect, so a divider sits between
-// neighbors. Default hit-area is 10px; slack covers thicker custom dividers
-// without jumping over a real pane.
-export const PANE_ADJACENCY_MAX_GAP_PX = getDividerHitSize({}) + 6
+export const PANE_ADJACENCY_MAX_GAP_PX = 16
 
 export function isSpatialFocusDirection(
   direction: FocusPaneDirection

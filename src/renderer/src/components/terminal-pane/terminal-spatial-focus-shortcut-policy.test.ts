@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { getEffectiveKeybindingsForAction } from '../../../../shared/keybindings'
+import { getEffectiveKeybindingsForAction } from '../../../../shared/keybindings/effective'
 import {
   resolveTerminalShortcutAction,
   type TerminalShortcutEvent
-} from './terminal-shortcut-policy'
+} from './input/keyboard/terminal-shortcut-policy'
 
 function event(overrides: Partial<TerminalShortcutEvent>): TerminalShortcutEvent {
   return {

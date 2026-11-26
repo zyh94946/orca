@@ -1,33 +1,22 @@
-import type { GitBranchCompareSummary } from '../../../../../../shared/git-diff-compare-types'
-import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/git-identity-display'
+import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 
-function formatAheadOfTitle(count: number, ref: string): string {
-  return count === 1
-    ? translate(
-        'auto.components.right.sidebar.SourceControl.compareBaseCommitsAheadOne',
-        '1 commit ahead of {{ref}}',
-        { ref }
-      )
-    : translate(
-        'auto.components.right.sidebar.SourceControl.compareBaseCommitsAheadOther',
-        '{{count}} commits ahead of {{ref}}',
-        { count, ref }
-      )
+function formatAheadOfTitle(count: number, ref: string, t: Translate = translate): string {
+  return t(
+    'auto.components.right.sidebar.SourceControl.compareBaseCommitsAhead',
+    '{{count}} commits ahead of {{ref}}',
+    { count, ref, defaultValue_one: '{{count}} commit ahead of {{ref}}' }
+  )
 }
 
-function formatBehindOfTitle(count: number, ref: string): string {
-  return count === 1
-    ? translate(
-        'auto.components.right.sidebar.SourceControl.compareBaseCommitsBehindOne',
-        '1 commit behind {{ref}}',
-        { ref }
-      )
-    : translate(
-        'auto.components.right.sidebar.SourceControl.compareBaseCommitsBehindOther',
-        '{{count}} commits behind {{ref}}',
-        { count, ref }
-      )
+function formatBehindOfTitle(count: number, ref: string, t: Translate = translate): string {
+  return t(
+    'auto.components.right.sidebar.SourceControl.compareBaseCommitsBehind',
+    '{{count}} commits behind {{ref}}',
+    { count, ref, defaultValue_one: '{{count}} commit behind {{ref}}' }
+  )
 }
 
 // Reserve green/red for line totals; coloring commit arrows too would make adjacent unlike quantities look combined.
@@ -67,18 +56,25 @@ export function shouldShowSourceControlBranchContextRow(
 }
 
 // Toolbar chrome may show head identity without a compare base.
+// A paused rebase's strip shows even with no head identity or base to anchor it.
 export function shouldShowSourceControlBranchContextChrome(
   summary: GitBranchCompareSummary | null | undefined,
   compareBaseRef: string | null | undefined,
-  headDisplay: WorktreeGitIdentityDisplay | null | undefined
+  headDisplay: WorktreeGitIdentityDisplay | null | undefined,
+  rebasePaused = false
 ): boolean {
-  return shouldShowSourceControlBranchContextRow(summary, compareBaseRef) || headDisplay != null
+  return (
+    rebasePaused ||
+    shouldShowSourceControlBranchContextRow(summary, compareBaseRef) ||
+    headDisplay != null
+  )
 }
 
 // Show both directions against the named base so rebased branches also reveal commits behind it.
 export function buildSourceControlCompareBaseStats(
   summary: GitBranchCompareSummary | null | undefined,
-  baseRef: string
+  baseRef: string,
+  t?: Translate
 ): SourceControlBranchContextStat[] {
   if (summary?.status !== 'ready') {
     return []
@@ -90,7 +86,7 @@ export function buildSourceControlCompareBaseStats(
     stats.push({
       key: 'compare-ahead',
       label: `↑${commitsAhead}`,
-      title: formatAheadOfTitle(commitsAhead, baseLabel)
+      title: formatAheadOfTitle(commitsAhead, baseLabel, t)
     })
   }
   const commitsBehind = summary.commitsBehind
@@ -98,7 +94,7 @@ export function buildSourceControlCompareBaseStats(
     stats.push({
       key: 'compare-behind',
       label: `↓${commitsBehind}`,
-      title: formatBehindOfTitle(commitsBehind, baseLabel)
+      title: formatBehindOfTitle(commitsBehind, baseLabel, t)
     })
   }
   return stats

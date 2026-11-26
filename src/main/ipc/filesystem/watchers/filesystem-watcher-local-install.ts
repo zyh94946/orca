@@ -1,9 +1,12 @@
 import { stat } from 'node:fs/promises'
-import { isWslPath } from '../../../wsl'
+import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { WATCHER_IGNORE_DIRS } from './filesystem-watcher-ignore'
 import { createWslWatcher, type WatchedRoot } from './filesystem-watcher-wsl'
-import { WatcherChildCapacityError } from '../watcher-process/parcel-watcher-child-registry'
-import { isWatcherProcessFailure } from '../watcher-process/parcel-watcher-process-failure'
+import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
+import {
+  isWatcherCrashFuseFailure,
+  isWatcherProcessFailure
+} from '../watcher-process/parcel-watcher-process-failure'
 import type {
   LocalWatcherInstallResult,
   LocalWatcherInstallToken
@@ -17,31 +20,57 @@ import {
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
-
-function isCrashFuseFailure(error: unknown): boolean {
-  return (
-    isWatcherProcessFailure(error) &&
-    (error.code === 'supervisor_crash_fuse' || error.code === 'process_unavailable')
-  )
-}
+import {
+  waitForWatcherCrashFuseCooldown,
+  type WaitForLocalWatcherRetry
+} from './filesystem-watcher-local-capacity'
+import {
+  noteWslDistroMayHaveStopped,
+  deferUntilWslDistroRunning
+} from '../../../wsl/discovery/wsl-background-distro-gate'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  clearWslRootStatRetry,
+  nextWslRootStatRetry
+} from './filesystem-watcher-wsl-root-stat-retry'
 
 export async function installLocalWatcher(
   rootKey: string,
   rootPath: string,
   worktreePath: string,
   cancelToken: LocalWatcherInstallToken,
-  scheduleCapacityRetry: (listeners: Map<number, Electron.WebContents>) => void
+  scheduleRetry: (
+    listeners: Map<number, Electron.WebContents>,
+    waitForRetry?: WaitForLocalWatcherRetry
+  ) => void
 ): Promise<LocalWatcherInstallResult> {
+  const waitForDistro =
+    (distro: string): WaitForLocalWatcherRetry =>
+    (retry) =>
+      deferUntilWslDistroRunning(distro, `fs-watch:${rootKey}`, () => void retry())
   let root: WatchedRoot
   try {
+    // The stat and the watcher spawn would both boot a stopped distro; wait for it to run instead.
+    const blocked = await blockedWslDistroForPath(worktreePath)
+    if (blocked) {
+      scheduleRetry(cancelToken.listeners, waitForDistro(blocked.distro))
+      return 'capacity'
+    }
     try {
       const s = await stat(rootPath)
+      clearWslRootStatRetry(rootKey)
       if (!s.isDirectory()) {
         console.warn(`[filesystem-watcher] not a directory: ${rootKey}`)
         rememberUnwatchableRoot(rootKey)
         return 'unavailable'
       }
     } catch {
+      // A distro just started may not serve its share yet: retry a few times before giving up.
+      const retryWslRoot = isWslPath(worktreePath) ? nextWslRootStatRetry(rootKey) : null
+      if (retryWslRoot) {
+        scheduleRetry(cancelToken.listeners, retryWslRoot)
+        return 'capacity'
+      }
       console.warn(`[filesystem-watcher] cannot stat root: ${rootKey}`)
       rememberUnwatchableRoot(rootKey)
       return 'unavailable'
@@ -56,11 +85,25 @@ export async function installLocalWatcher(
             {
               ignoreDirs: WATCHER_IGNORE_DIRS,
               scheduleBatchFlush: scheduleLocalBatchFlush,
-              watchedRoots: watcherLifecycleState.watchedRoots
+              watchedRoots: watcherLifecycleState.watchedRoots,
+              onUnexpectedStop: (stoppedRoot, distro) => {
+                noteWslDistroMayHaveStopped(distro)
+                scheduleRetry(stoppedRoot.listeners, waitForDistro(distro))
+              }
             },
             cancelToken.abortController.signal
           )
-        : await createLocalWatcher(rootKey, rootPath, cancelToken.abortController.signal)
+        : await createLocalWatcher(
+            rootKey,
+            rootPath,
+            cancelToken.abortController.signal,
+            (listeners) => {
+              // A fuse error during shutdown must not schedule a retry that outlives it.
+              if (!watcherLifecycleState.localWatchersClosed) {
+                scheduleRetry(listeners, waitForWatcherCrashFuseCooldown)
+              }
+            }
+          )
     } catch (error) {
       // Retain physical ownership if setup failed before the child proved exit.
       retainLocalWatcherPhysicalFailure(rootKey, error)
@@ -72,13 +115,18 @@ export async function installLocalWatcher(
       }
       // Capacity failures are retryable when a child exits, not permanently unwatchable roots.
       if (error instanceof WatcherChildCapacityError) {
-        scheduleCapacityRetry(cancelToken.listeners)
+        scheduleRetry(cancelToken.listeners)
         return 'capacity'
       }
-      // Crash fuses can half-open after cooldown; do not permanently cache them.
-      if (!isCrashFuseFailure(error)) {
-        rememberUnwatchableRoot(rootKey)
+      if (isWatcherCrashFuseFailure(error)) {
+        // WSL has no crash fuse to wait on.
+        if (isWslPath(worktreePath)) {
+          return 'unavailable'
+        }
+        scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
+        return 'capacity'
       }
+      rememberUnwatchableRoot(rootKey)
       return 'unavailable'
     }
   } finally {

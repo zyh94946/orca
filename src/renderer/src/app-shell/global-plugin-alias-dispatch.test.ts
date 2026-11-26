@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { KeybindingActionId } from '../../../shared/keybindings'
+import type { KeybindingActionId } from '../../../shared/keybindings/types'
 import {
   dispatchGlobalPluginAliasActions,
   globalKeybindingSkipsWorktreeHistory

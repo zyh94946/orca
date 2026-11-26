@@ -19,7 +19,7 @@
     "install": "node ./skip-implicit-gyp-rebuild.cjs"
   },
   "dependencies": {
-    "node-addon-api": "^8.5.0"
+    "node-addon-api": "^8.9.2"
   },
   "gypfile": false
 }

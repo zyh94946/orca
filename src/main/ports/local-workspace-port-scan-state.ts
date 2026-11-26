@@ -1,4 +1,7 @@
-import type { WorkspacePortScanResult, WorkspacePortProbe } from '../../shared/workspace-ports'
+import type {
+  WorkspacePortScanResult,
+  WorkspacePortProbe
+} from '../../shared/workspace/ports/workspace-ports'
 import { isPortScanWorkerUnavailableError } from './port-scan-command-client'
 import { PortScanCommandTimeoutError } from './port-scan-command-protocol'
 import {
@@ -64,15 +67,6 @@ export function recordWorkspacePortScanTimeout(): void {
   commandTimeoutBackoff.recordTimeout()
 }
 
-export function resetWorkspacePortScanTimeoutBackoffForTests(): void {
-  commandTimeoutBackoff.reset()
-  loggedWorkerUnavailable = false
-  skippedMetadataOnLastScan = false
-  lastListenerMetadata = new Map()
-  metadataScanSequence = 0
-  reusedListenerKeys = new Set()
-}
-
 export function shouldSkipMetadataCommands(
   spawnMs: number,
   options: WorkspacePortScanOptions
@@ -133,6 +127,7 @@ export function partitionListenersNeedingMetadata(
     if (
       remembered?.commandLine !== undefined &&
       remembered.processName === port.processName &&
+      port.socketId !== undefined &&
       remembered.socketId === port.socketId &&
       metadataScanSequence - remembered.probedAtScan < METADATA_REPROBE_INTERVAL_SCANS &&
       port.pid !== undefined

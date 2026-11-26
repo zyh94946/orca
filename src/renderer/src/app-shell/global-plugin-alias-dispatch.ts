@@ -1,5 +1,5 @@
-import type { KeybindingActionId, KeybindingContext } from '../../../shared/keybindings'
-import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../../../shared/plugins/plugin-command-actions'
+import type { KeybindingActionId, KeybindingContext } from '../../../shared/keybindings/types'
+import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../../../shared/plugins/contributions/plugin-command-actions'
 
 export function globalKeybindingSkipsWorktreeHistory(
   context: KeybindingContext,

@@ -6,7 +6,7 @@ import {
   RuntimeRpcEnvelopeSchema,
   type RuntimeRpcResponse
 } from '../rpc/runtime-rpc-envelope'
-import { parseRemoteRuntimeJsonText } from './remote-runtime-request-frames'
+import { parseRemoteRuntimeReplyText } from './remote-runtime-request-frames'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import {
   acceptSealedReady,
@@ -140,7 +140,7 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
   private handleRpcFrame(plaintext: string): void {
     let raw: unknown
     try {
-      raw = parseRemoteRuntimeJsonText(plaintext)
+      raw = parseRemoteRuntimeReplyText(plaintext)
     } catch {
       this.invalidResponse('Remote Orca runtime returned an invalid response frame.')
       return
@@ -172,6 +172,9 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
       this.awaitingStatus = false
       this.awaitingRequestId = this.options.requestId
       this.options.refreshTimeout()
+      if (parsed.data.ok) {
+        this.options.handshake.observeStatusResult?.(parsed.data.result)
+      }
       this.options.sendRequestedRpc(parsed.data.ok ? parsed.data.result : undefined)
       return
     }
